@@ -1,0 +1,27 @@
+{
+  "description": "SeqE-Guard: online closed testing with sequential e-values \u2014 simultaneous true-discovery lower bounds (Fischer & Ramdas, arXiv:2407.15733)",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "keywords": [
+    "e-values",
+    "multiple-testing",
+    "online-testing",
+    "closed-testing"
+  ],
+  "license": "MIT",
+  "main": "src/index.ts",
+  "name": "seqe-guard",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SuperInstance/seqe-guard"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
