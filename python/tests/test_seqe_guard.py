@@ -85,3 +85,28 @@ class TestSeqEGuard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestGuard(unittest.TestCase):
+    def test_guarded_formula_and_validation(self):
+        from seqe_guard import guarded_e, guarded_log_e, DEFAULT_GUARD_EPS
+        self.assertEqual(DEFAULT_GUARD_EPS, 0.0089)
+        self.assertEqual(guarded_e(0.0, 0.01), 0.01)
+        self.assertAlmostEqual(guarded_e(100.0, 0.01), 99.01, places=12)
+        self.assertEqual(guarded_log_e(-math.inf, 0.01), math.log(0.01))
+        self.assertEqual(guarded_log_e(math.inf, 0.01), math.inf)
+        for bad in (0.0, 1.0, -0.5, math.nan, math.inf):
+            with self.assertRaises(ValueError):
+                guarded_e(1.0, bad)
+
+    def test_zero_freezes_unguarded_and_guarded_survives(self):
+        g = SeqEGuard(0.05)
+        self.assertEqual(g.observe_e(100.0, True), 1)
+        self.assertEqual(g.observe_e(0.0, True), 1)
+        self.assertEqual(g.observe_e(1000.0, True), 1)
+        self.assertEqual(g.observe_e(1000.0, True), 1)
+        g = SeqEGuard(0.05)
+        self.assertEqual(g.observe_e_guarded(100.0, 0.01, True), 1)
+        self.assertEqual(g.observe_e_guarded(0.0, 0.01, True), 1)
+        self.assertTrue(math.isfinite(g.active_log_product()))
+        self.assertEqual(g.observe_e_guarded(1000.0, 0.01, True), 1)
+        self.assertEqual(g.observe_e_guarded(1000.0, 0.01, True), 2)

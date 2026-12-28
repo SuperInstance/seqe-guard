@@ -12,6 +12,47 @@
 /** A calibrator maps a p-value to a log e-value. */
 export type Calibrator = (p: number) => number;
 
+/**
+ * Suggested bet-cap fraction for `guardedE` / `guardedLogE`:
+ * `eps = 0.0089`, so the worst single-step loss it permits is
+ * `-log10(eps) ≈ 2.05` dex. A documented suggestion, not a default:
+ * the guard applies only through the guarded entry points, and `eps`
+ * must be fixed before the stream is seen. Same value and reasoning
+ * as the `e-process` crate's `DEFAULT_GUARD_EPS`.
+ */
+export const DEFAULT_GUARD_EPS = 0.0089;
+
+function checkGuardEps(eps: number): void {
+  if (Number.isNaN(eps) || !(eps > 0 && eps < 1)) {
+    throw new RangeError(`bet-cap fraction eps must be in (0, 1), got ${eps}`);
+  }
+}
+
+/**
+ * Bet cap: `(1 - eps) * e + eps >= eps`. An e-value of exactly 0
+ * freezes the SeqE-Guard product forever; the cap mixes the factor
+ * with the no-bet factor 1 so one bad sample costs at most
+ * `-log10(eps)` dex instead. Still an e-value whenever `e` is.
+ */
+export function guardedE(e: number, eps: number): number {
+  if (Number.isNaN(e) || e < 0) {
+    throw new RangeError(`e-value must be >= 0 and not NaN, got ${e}`);
+  }
+  checkGuardEps(eps);
+  return (1 - eps) * e + eps;
+}
+
+/** Log-domain `guardedE`. `-Infinity` maps to exactly `ln eps`. */
+export function guardedLogE(logE: number, eps: number): number {
+  if (Number.isNaN(logE)) throw new RangeError("log e-value must not be NaN");
+  checkGuardEps(eps);
+  const a = Math.log1p(-eps) + logE;
+  const b = Math.log(eps);
+  if (a === Infinity) return Infinity;
+  const m = Math.max(a, b);
+  return m + Math.log(Math.exp(a - m) + Math.exp(b - m));
+}
+
 function checkP(p: number): void {
   if (Number.isNaN(p) || p < 0 || p > 1) {
     throw new RangeError(`p-value must be in [0, 1], got ${p}`);
@@ -177,6 +218,21 @@ export class SeqEGuard {
   /** Observe a p-value converted by `calibrator` (p -> log e). */
   observeP(p: number, calibrator: Calibrator, include: boolean): number {
     return this.observeLogE(calibrator(p), include);
+  }
+
+  /**
+   * Observe an e-value with the bet cap applied first: the factor
+   * entering the product is `guardedE(e, eps) >= eps`, so a zero costs
+   * at most `-log10(eps)` dex instead of freezing the product.
+   * Opt-in: `observeE` is unchanged.
+   */
+  observeEGuarded(e: number, eps: number, include: boolean): number {
+    return this.observeLogE(Math.log(guardedE(e, eps)), include);
+  }
+
+  /** Log-domain `observeEGuarded`. */
+  observeLogEGuarded(logE: number, eps: number, include: boolean): number {
+    return this.observeLogE(guardedLogE(logE, eps), include);
   }
 
   /**

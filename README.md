@@ -87,6 +87,45 @@ All state is kept in the **log domain**: e-values of size `e^1000` and
 products over millions of hypotheses neither overflow nor underflow.
 The active set `A` is a max-heap, so each step costs `O(log |A|)`.
 
+## The bet cap for outside e-values (0.1.2)
+
+**One bad sample freezes the naive product.** The product above is the
+load-bearing quantity, and it has an absorbing zero: a single e-value
+of exactly 0 in `A ∪ U` — an underflowed plug-in score, a `Threshold`
+calibrator returning the 0 it is designed to return — makes the
+product zero forever. The already-earned bound is kept, but no later
+evidence, however strong, can raise it: the procedure is blind to
+every later discovery. That is mathematically correct for an
+intersection containing that index, and operationally it means the
+stream's worst sample decides whether it can ever learn anything
+again.
+
+The 0.1.2 fix is a **bet cap** for e-values fed in from outside:
+`observe_e_guarded(e, eps, include)` and
+`observe_log_e_guarded(log_e, eps, include)` replace each factor by
+`ẽ = (1 − ε)·e + ε ≥ ε` before it enters the product, so the zero
+costs `-log10 ε` dex instead of the whole stream. The cost is the
+`(1 − ε)` stake tax on every ordinary factor: at the suggested
+`DEFAULT_GUARD_EPS = 0.0089` the worst single-step loss is ≈ 2.05 dex;
+at `ε = 0.01` it is exactly 2.00 dex. A guarded e-value is still an
+e-value (a convex mixture with the constant e-value 1), and
+conditional validity is preserved, so the simultaneous guarantee
+applies to a guarded stream exactly as to an unguarded one, with the
+guarded e-values as its input. `eps` must be fixed before the stream
+is seen. The cap is opt-in — `observe_e` / `observe_log_e` /
+`observe_p` are unchanged — and the Python and TypeScript ports carry
+the same helpers (`guarded_e` / `guardedE`,
+`observe_e_guarded` / `observeEGuarded`). Worked example:
+`cargo run --example guarded`; tests: `tests/guard.rs`.
+
+The same guard, with its pre-registered verdict rule as the shipped
+test (guarded min `log10 E > −300`; worst single-step drop ≤ 2.05 dex;
+in-distribution cost ≤ 2%; steps-to-threshold inflation ≤ 25%), lives
+in the [`e-process`](https://crates.io/crates/e-process) crate as
+`EValue::guarded` / `EValue::guarded_product` (0.1.3). This crate
+re-implements the same few lines rather than depending on it: it has
+no dependencies, and a one-line transform does not justify one.
+
 ### Why it aggregates weak signals
 
 Paper Example 2: `α = 0.05`, 300 e-values equal `0.9`, 700 equal `1.1`,
@@ -202,7 +241,9 @@ intersect: report Holm's set, and use `d(S)` for larger exploratory sets).
   further increments (the already-earned bound is kept). This is
   mathematically correct — an intersection containing that index can never
   be rejected — and is why hedged calibrators that never return exactly 0
-  (e.g. `Kappa`) are preferable to `Threshold` in practice.
+  (e.g. `Kappa`) are preferable to `Threshold` in practice. Where a zero
+  would be an accident rather than evidence, the bet-capped entry points
+  (above) floor each factor at `eps` so the stream survives it.
 - One increment per included step, even for astronomical `E`: the largest
   active e-value is spent, and the remainder must re-earn the next
   discovery. That is Algorithm 1 as stated, and it matches brute-force

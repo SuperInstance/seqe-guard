@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "seqe-guard"
-version = "0.1.0"
+version = "0.1.2"
 description = "SeqE-Guard: online closed testing with sequential e-values — simultaneous true-discovery lower bounds (Fischer & Ramdas, arXiv:2407.15733)"
 readme = { text = "See https://github.com/SuperInstance/seqe-guard", content-type = "text/plain" }
 license = { text = "MIT" }

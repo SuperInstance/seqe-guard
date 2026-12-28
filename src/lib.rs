@@ -108,7 +108,14 @@
 //!   freezes further increments (already-earned bound is kept). This is
 //!   mathematically correct — an intersection containing that index can
 //!   never be rejected — and is why hedged calibrators that never return
-//!   exactly 0 are often preferable in practice.
+//!   exactly 0 are often preferable in practice. If your e-values come
+//!   from outside and a zero would be an accident (an underflow, a
+//!   confidently-wrong sample) rather than evidence, the bet-capped
+//!   entry points [`SeqEGuard::observe_e_guarded`] /
+//!   [`SeqEGuard::observe_log_e_guarded`] floor each factor at `eps`
+//!   so the stream survives it, at a bounded cost per step. The same
+//!   guard, with its pre-registered verdict rule as the shipped test,
+//!   lives in the `e-process` crate (`EValue::guarded`).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -139,6 +146,8 @@ pub enum Error {
     },
     /// A queried subset contained the same index twice.
     DuplicateIndex(usize),
+    /// A bet-cap fraction `eps` (see [`guarded_e`]) was not in `(0, 1)`.
+    InvalidGuardEps(f64),
 }
 
 impl fmt::Display for Error {
@@ -155,6 +164,9 @@ impl fmt::Display for Error {
                 write!(f, "index {index} out of range: only {seen} hypotheses seen")
             }
             Error::DuplicateIndex(i) => write!(f, "duplicate index {i} in query subset"),
+            Error::InvalidGuardEps(x) => {
+                write!(f, "bet-cap fraction eps must be in (0, 1), got {x}")
+            }
         }
     }
 }
@@ -228,6 +240,69 @@ impl Calibrator {
     pub fn e(&self, p: f64) -> Result<f64, Error> {
         Ok(self.log_e(p)?.exp())
     }
+}
+
+/// Suggested bet-cap fraction for [`guarded_e`] / [`guarded_log_e`]:
+/// `eps = 0.0089`, chosen so the worst single-step loss it permits is
+/// `-log10(eps) ≈ 2.05` dex. A documented suggestion, not a default:
+/// the guard is never applied unless you call a guarded entry point,
+/// and `eps` must be fixed before the stream is seen. (Same value and
+/// reasoning as the `e-process` crate's `DEFAULT_GUARD_EPS`, where the
+/// guard's pre-registered verdict rule is the shipped test.)
+pub const DEFAULT_GUARD_EPS: f64 = 0.0089;
+
+fn check_guard_eps(eps: f64) -> Result<f64, Error> {
+    if eps.is_nan() || !(0.0 < eps && eps < 1.0) {
+        Err(Error::InvalidGuardEps(eps))
+    } else {
+        Ok(eps)
+    }
+}
+
+/// An e-value with a **bet cap** applied: `(1 - eps) * e + eps`.
+///
+/// An e-value of exactly 0 freezes the SeqE-Guard product forever (see
+/// the crate docs). The cap mixes the factor with the no-bet factor 1,
+/// so the result is at least `eps` and one bad sample can multiply the
+/// running product by no less than `eps` — a worst single-step loss of
+/// `-log10(eps)` dex, stated before any data is seen. The guarded value
+/// is still an e-value: `E[(1 - eps) e + eps] = (1 - eps) E[e] + eps
+/// <= 1` whenever `E[e] <= 1`, and conditional validity is preserved,
+/// so a guarded stream carries the same simultaneous guarantee, with
+/// the guarded e-values as its input. The cost is the stake tax
+/// `(1 - eps)` on every ordinary factor.
+///
+/// # Errors
+/// [`Error::InvalidEValue`] if `e` is negative or NaN (`+∞` is
+/// allowed and stays `+∞`); [`Error::InvalidGuardEps`] unless
+/// `0 < eps < 1`.
+pub fn guarded_e(e: f64, eps: f64) -> Result<f64, Error> {
+    if e.is_nan() || e < 0.0 {
+        return Err(Error::InvalidEValue(e));
+    }
+    let eps = check_guard_eps(eps)?;
+    Ok((1.0 - eps) * e + eps)
+}
+
+/// [`guarded_e`] in the log domain: `ln((1 - eps) * e^log_e + eps)`,
+/// computed with log-sum-exp so no magnitude overflows or underflows.
+/// `log_e = -∞` (e-value 0) maps to exactly `ln eps`; `+∞` stays `+∞`.
+///
+/// # Errors
+/// [`Error::InvalidLogEValue`] if `log_e` is NaN;
+/// [`Error::InvalidGuardEps`] unless `0 < eps < 1`.
+pub fn guarded_log_e(log_e: f64, eps: f64) -> Result<f64, Error> {
+    if log_e.is_nan() {
+        return Err(Error::InvalidLogEValue(log_e));
+    }
+    let eps = check_guard_eps(eps)?;
+    let a = (1.0 - eps).ln() + log_e; // -inf iff log_e = -inf; +inf iff +inf
+    let b = eps.ln();
+    if a == f64::INFINITY {
+        return Ok(f64::INFINITY);
+    }
+    let m = a.max(b);
+    Ok(m + ((a - m).exp() + (b - m).exp()).ln())
 }
 
 /// Wrapper giving `f64` a total order for use in a max-heap.
@@ -379,6 +454,35 @@ impl SeqEGuard {
             self.log_u += log_e;
         }
         Ok(self.bound)
+    }
+
+    /// Observe the next hypothesis's e-value with a **bet cap**
+    /// applied first: the factor that enters the product is
+    /// [`guarded_e`]`(e, eps) >= eps`, so a single zero (or underflowed)
+    /// e-value costs at most `-log10(eps)` dex instead of freezing the
+    /// product forever. Opt-in: [`SeqEGuard::observe_e`] is unchanged.
+    /// `eps` must be fixed before the stream is seen; see
+    /// [`DEFAULT_GUARD_EPS`] for a suggested value and the `e-process`
+    /// crate for the guard's pre-registered verdict rule.
+    pub fn observe_e_guarded(
+        &mut self,
+        e: f64,
+        eps: f64,
+        include: bool,
+    ) -> Result<usize, Error> {
+        self.observe_log_e_guarded(guarded_e(e, eps)?.ln(), eps, include)
+    }
+
+    /// [`SeqEGuard::observe_e_guarded`] in the log domain: the factor
+    /// that enters the product is [`guarded_log_e`]`(log_e, eps)`.
+    pub fn observe_log_e_guarded(
+        &mut self,
+        log_e: f64,
+        eps: f64,
+        include: bool,
+    ) -> Result<usize, Error> {
+        let guarded = guarded_log_e(log_e, eps)?;
+        self.observe_log_e(guarded, include)
     }
 
     /// Observe the next hypothesis's p-value, converted to a sequential

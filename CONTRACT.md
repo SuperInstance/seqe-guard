@@ -11,6 +11,11 @@ Python and TypeScript ports live in `python/` and `typescript/`.
 pub enum Error { /* typed refusals */ }
 pub enum Calibrator { /* p-to-e calibration choices */ }
 pub struct SeqEGuard { /* online closed-testing state over hypotheses */ }
+pub const DEFAULT_GUARD_EPS: f64 = 0.0089; // suggested bet-cap fraction (0.1.2)
+pub fn guarded_e(e: f64, eps: f64) -> Result<f64, Error>;
+pub fn guarded_log_e(log_e: f64, eps: f64) -> Result<f64, Error>;
+fn SeqEGuard::observe_e_guarded(&mut self, e: f64, eps: f64, include: bool) -> Result<usize, Error>;
+fn SeqEGuard::observe_log_e_guarded(&mut self, log_e: f64, eps: f64, include: bool) -> Result<usize, Error>;
 pub fn bonferroni_rejections(p_values: &[f64], alpha: f64) -> usize;
 pub fn holm_rejections(p_values: &[f64], alpha: f64) -> usize;
 ```
@@ -20,6 +25,11 @@ pub fn holm_rejections(p_values: &[f64], alpha: f64) -> usize;
 - Anytime-valid: you may peek, stop, and query subsets online; the
   true-discovery lower bound for any queried subset holds simultaneously,
   not just at a fixed horizon.
+- Bet cap (0.1.2): a guarded factor is at least eps, so one outside zero
+  e-value costs at most -log10(eps) dex instead of freezing the product
+  forever. Opt-in only - the unguarded procedures are unchanged. Same
+  guard as e-process 0.1.3's `EValue::guarded`, re-implemented here
+  (no new dependency). Python/TypeScript ports carry it too.
 - The linear shortcut agrees with exponential closed testing where both
   apply (that equivalence is the paper's contribution, and is tested).
 

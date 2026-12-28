@@ -1,6 +1,6 @@
 [package]
 name = "seqe-guard"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "MIT"
 description = "SeqE-Guard: online closed testing with sequential e-values — simultaneous true-discovery lower bounds for arbitrary queried subsets (Fischer & Ramdas, arXiv:2407.15733)"

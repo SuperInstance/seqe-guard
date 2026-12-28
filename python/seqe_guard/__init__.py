@@ -28,15 +28,62 @@ import heapq
 import math
 from typing import Callable, Iterable, List, Optional
 
-__version__ = "0.1.0"
+__version__ = "0.1.2"
 __all__ = [
     "SeqEGuard",
     "kappa_calibrator",
     "log_calibrator",
     "threshold_calibrator",
+    "guarded_e",
+    "guarded_log_e",
+    "DEFAULT_GUARD_EPS",
     "bonferroni_rejections",
     "holm_rejections",
 ]
+
+#: Suggested bet-cap fraction for :func:`guarded_e` / :func:`guarded_log_e`:
+#: ``eps = 0.0089``, so the worst single-step loss it permits is
+#: ``-log10(eps) ~= 2.05`` dex. A documented suggestion, not a default:
+#: the guard applies only through the guarded entry points, and ``eps``
+#: must be fixed before the stream is seen. Same value and reasoning as
+#: the ``e-process`` crate's ``DEFAULT_GUARD_EPS``.
+DEFAULT_GUARD_EPS = 0.0089
+
+
+def _check_guard_eps(eps: float) -> None:
+    if math.isnan(eps) or not 0.0 < eps < 1.0:
+        raise ValueError(f"bet-cap fraction eps must be in (0, 1), got {eps}")
+
+
+def guarded_e(e: float, eps: float) -> float:
+    """Bet cap: ``(1 - eps) * e + eps >= eps``.
+
+    An e-value of exactly 0 freezes the SeqE-Guard product forever; the
+    cap mixes the factor with the no-bet factor 1 so one bad sample
+    costs at most ``-log10(eps)`` dex instead. The guarded value is
+    still an e-value whenever ``e`` is.
+    """
+    if math.isnan(e) or e < 0.0:
+        raise ValueError(f"e-value must be >= 0 and not NaN, got {e}")
+    _check_guard_eps(eps)
+    return (1.0 - eps) * e + eps
+
+
+def guarded_log_e(log_e: float, eps: float) -> float:
+    """Log-domain :func:`guarded_e`: ``ln((1 - eps) * exp(log_e) + eps)``.
+
+    ``log_e = -inf`` (e-value 0) maps to exactly ``ln eps``; ``+inf``
+    stays ``+inf``.
+    """
+    if math.isnan(log_e):
+        raise ValueError("log e-value must not be NaN")
+    _check_guard_eps(eps)
+    a = math.log1p(-eps) + log_e
+    b = math.log(eps)
+    if a == math.inf:
+        return math.inf
+    m = max(a, b)
+    return m + math.log(math.exp(a - m) + math.exp(b - m))
 
 # A calibrator maps a p-value to a log e-value.
 Calibrator = Callable[[float], float]
@@ -177,6 +224,19 @@ class SeqEGuard:
     def observe_p(self, p: float, calibrator: Calibrator, include: bool) -> int:
         """Observe a p-value converted by ``calibrator`` (p -> log e)."""
         return self.observe_log_e(calibrator(p), include)
+
+    def observe_e_guarded(self, e: float, eps: float, include: bool) -> int:
+        """Observe an e-value with the bet cap applied first.
+
+        The factor entering the product is ``guarded_e(e, eps) >= eps``,
+        so a zero costs at most ``-log10(eps)`` dex instead of freezing
+        the product. Opt-in: :meth:`observe_e` is unchanged.
+        """
+        return self.observe_log_e(math.log(guarded_e(e, eps)), include)
+
+    def observe_log_e_guarded(self, log_e: float, eps: float, include: bool) -> int:
+        """Log-domain :meth:`observe_e_guarded`."""
+        return self.observe_log_e(guarded_log_e(log_e, eps), include)
 
     def true_discovery_lower_bound(self, subset: Iterable[int]) -> int:
         """Bound for an arbitrary post-hoc subset, by O(seen) replay.
