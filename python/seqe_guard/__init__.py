@@ -28,7 +28,7 @@ import heapq
 import math
 from typing import Callable, Iterable, List, Optional
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 __all__ = [
     "SeqEGuard",
     "kappa_calibrator",
@@ -82,8 +82,8 @@ def guarded_log_e(log_e: float, eps: float) -> float:
     b = math.log(eps)
     if a == math.inf:
         return math.inf
-    m = max(a, b)
-    return m + math.log(math.exp(a - m) + math.exp(b - m))
+    hi, lo = (a, b) if a > b else (b, a)
+    return hi + math.log1p(math.exp(lo - hi))
 
 # A calibrator maps a p-value to a log e-value.
 Calibrator = Callable[[float], float]

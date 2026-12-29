@@ -21,7 +21,7 @@ like — and ask: *how many of these are certainly real?*
 SeqE-Guard returns a lower bound `d(S)` on the number of true discoveries
 (false nulls) in `S` such that
 
-```
+```text
 P( d(S) ≤ |S ∩ I₁|  for every finite S, at every time ) ≥ 1 − α,
 ```
 
@@ -116,7 +116,10 @@ is seen. The cap is opt-in — `observe_e` / `observe_log_e` /
 `observe_p` are unchanged — and the Python and TypeScript ports carry
 the same helpers (`guarded_e` / `guardedE`,
 `observe_e_guarded` / `observeEGuarded`). Worked example:
-`cargo run --example guarded`; tests: `tests/guard.rs`.
+`cargo run --example guarded`; tests: `tests/guard.rs` (formula) and
+`tests/guard_simulation.rs` (measured, 0.1.3: guarded null violation
+rate 0.0103 at α = 0.05; one corrupted zero drops the mean bound from
+54.7 to 3.6 raw but only to 47.8 guarded).
 
 The same guard, with its pre-registered verdict rule as the shipped
 test (guarded min `log10 E > −300`; worst single-step drop ≤ 2.05 dex;

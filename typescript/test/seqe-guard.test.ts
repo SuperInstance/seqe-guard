@@ -79,3 +79,14 @@ test("bet cap: zero freezes unguarded, guarded survives", () => {
   assert.equal(g.observeEGuarded(1000, 0.01, true), 1);
   assert.equal(g.observeEGuarded(1000, 0.01, true), 2);
 });
+
+test("bet cap: full precision for tiny eps (same cases as Rust)", () => {
+  const cases: [number, number, number][] = [
+    [1e-15, -1e-3, -0.000999999999999999],
+    [1e-12, 5.0, 4.999999999999007],
+  ];
+  for (const [eps, logE, want] of cases) {
+    const got = guardedLogE(logE, eps);
+    assert.ok(Math.abs(got - want) <= 1e-15 * Math.abs(want), `eps=${eps}: ${got}`);
+  }
+});

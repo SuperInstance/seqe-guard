@@ -49,8 +49,8 @@ export function guardedLogE(logE: number, eps: number): number {
   const a = Math.log1p(-eps) + logE;
   const b = Math.log(eps);
   if (a === Infinity) return Infinity;
-  const m = Math.max(a, b);
-  return m + Math.log(Math.exp(a - m) + Math.exp(b - m));
+  const [hi, lo] = a > b ? [a, b] : [b, a];
+  return hi + Math.log1p(Math.exp(lo - hi));
 }
 
 function checkP(p: number): void {

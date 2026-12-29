@@ -21,10 +21,19 @@ fn main() -> Result<(), seqe_guard::Error> {
     // Unguarded: bound 1 is earned, the zero lands, and two enormous
     // e-values afterwards change nothing.
     let mut g = SeqEGuard::new(0.05)?;
-    println!("unguarded: bound after E=100:  {}", g.observe_e(100.0, true)?);
+    println!(
+        "unguarded: bound after E=100:  {}",
+        g.observe_e(100.0, true)?
+    );
     println!("unguarded: bound after E=0:    {}", g.observe_e(0.0, true)?);
-    println!("unguarded: bound after E=1000: {}", g.observe_e(1000.0, true)?);
-    println!("unguarded: bound after E=1000: {}", g.observe_e(1000.0, true)?);
+    println!(
+        "unguarded: bound after E=1000: {}",
+        g.observe_e(1000.0, true)?
+    );
+    println!(
+        "unguarded: bound after E=1000: {}",
+        g.observe_e(1000.0, true)?
+    );
     println!("unguarded: active log product = {}", g.active_log_product());
 
     // Guarded at eps = 0.01 (worst single-step loss 2.00 dex): the
@@ -32,10 +41,25 @@ fn main() -> Result<(), seqe_guard::Error> {
     // a second discovery.
     let eps = 0.01;
     let mut g = SeqEGuard::new(0.05)?;
-    println!("guarded:   bound after E=100:  {}", g.observe_e_guarded(100.0, eps, true)?);
-    println!("guarded:   bound after E=0:    {}", g.observe_e_guarded(0.0, eps, true)?);
-    println!("guarded:   bound after E=1000: {}", g.observe_e_guarded(1000.0, eps, true)?);
-    println!("guarded:   bound after E=1000: {}", g.observe_e_guarded(1000.0, eps, true)?);
-    println!("guarded:   active log product = {:.2}", g.active_log_product());
+    println!(
+        "guarded:   bound after E=100:  {}",
+        g.observe_e_guarded(100.0, eps, true)?
+    );
+    println!(
+        "guarded:   bound after E=0:    {}",
+        g.observe_e_guarded(0.0, eps, true)?
+    );
+    println!(
+        "guarded:   bound after E=1000: {}",
+        g.observe_e_guarded(1000.0, eps, true)?
+    );
+    println!(
+        "guarded:   bound after E=1000: {}",
+        g.observe_e_guarded(1000.0, eps, true)?
+    );
+    println!(
+        "guarded:   active log product = {:.2}",
+        g.active_log_product()
+    );
     Ok(())
 }
