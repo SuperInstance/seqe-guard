@@ -1,3 +1,15 @@
+# Claim audit — seqe-guard 0.1.3 (2026-12-29)
+
+## Changes in 0.1.3
+
+| Claim | Status |
+|---|---|
+| Guarded e-values keep the simultaneous guarantee | was *proved, untested*; now also **tested**: `guarded_stream_keeps_validity_under_global_null` (violation rate 0.0103 ≤ 0.065 over 4,000 seeded runs) |
+| A guarded stream survives one corrupted zero at scale | **tested**: `one_corrupted_e_value_freezes_the_raw_bound_but_not_the_guarded_one` (mean bound 3.6 raw vs 47.8 guarded; clean 54.7 / 54.8) |
+| The three ports compute the same guard | was *untested* (Rust used `(1−ε).ln()`, the ports `log1p`); now the same expression in all three, pinned by the same reference cases in each test suite |
+| README example compiles against the API | **tested** (README is a doctest) |
+| MSRV 1.70 | **tested** (`cargo +1.70.0 test`, CI job) |
+
 # Claim audit — seqe-guard 0.1.2 (2026-12-28)
 
 Method (claim-debt rule, Duet Round 6 Q3): every capability and

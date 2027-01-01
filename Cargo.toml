@@ -1,11 +1,11 @@
 [package]
 name = "seqe-guard"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
+rust-version = "1.70"
 license = "MIT"
 description = "SeqE-Guard: online closed testing with sequential e-values — simultaneous true-discovery lower bounds for arbitrary queried subsets (Fischer & Ramdas, arXiv:2407.15733)"
 repository = "https://github.com/SuperInstance/seqe-guard"
-homepage = "https://github.com/SuperInstance/seqe-guard"
 readme = "README.md"
 keywords = ["e-values", "multiple-testing", "online-testing", "closed-testing", "statistics"]
 categories = ["science", "mathematics", "algorithms"]

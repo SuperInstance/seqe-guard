@@ -12,11 +12,17 @@ fn guarded_formula_and_validation() {
     for &e in &[0.0, 0.25, 1.0, 1.5, 20.0, 1e6] {
         let g = guarded_e(e, 0.01).unwrap();
         let want = 0.99 * e + 0.01;
-        assert!((g - want).abs() <= 1e-12 * want.max(1.0), "guarded_e({e}) = {g}");
+        assert!(
+            (g - want).abs() <= 1e-12 * want.max(1.0),
+            "guarded_e({e}) = {g}"
+        );
     }
     // Log form agrees with the natural form, and tames both infinities:
     // e = 0 maps to exactly ln eps; e = +inf stays +inf.
-    assert_eq!(guarded_log_e(f64::NEG_INFINITY, 0.01).unwrap(), 0.01f64.ln());
+    assert_eq!(
+        guarded_log_e(f64::NEG_INFINITY, 0.01).unwrap(),
+        0.01f64.ln()
+    );
     assert_eq!(guarded_log_e(f64::INFINITY, 0.01).unwrap(), f64::INFINITY);
     for &bad in &[0.0, 1.0, -0.5, f64::NAN, f64::INFINITY] {
         assert!(guarded_e(1.0, bad).is_err(), "eps {bad} must fail");
@@ -62,9 +68,16 @@ fn zero_freezes_unguarded_and_guarded_survives() {
     let mut g = SeqEGuard::new(0.05).unwrap();
     assert_eq!(g.observe_log_e_guarded(100f64.ln(), 0.01, true).unwrap(), 1);
     assert_eq!(
-        g.observe_log_e_guarded(f64::NEG_INFINITY, 0.01, true).unwrap(),
+        g.observe_log_e_guarded(f64::NEG_INFINITY, 0.01, true)
+            .unwrap(),
         1
     );
-    assert_eq!(g.observe_log_e_guarded(1000f64.ln(), 0.01, true).unwrap(), 1);
-    assert_eq!(g.observe_log_e_guarded(1000f64.ln(), 0.01, true).unwrap(), 2);
+    assert_eq!(
+        g.observe_log_e_guarded(1000f64.ln(), 0.01, true).unwrap(),
+        1
+    );
+    assert_eq!(
+        g.observe_log_e_guarded(1000f64.ln(), 0.01, true).unwrap(),
+        2
+    );
 }

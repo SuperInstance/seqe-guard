@@ -120,6 +120,11 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+/// Compiles and runs every Rust code block in README.md as a doctest.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
+
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::fmt;
@@ -296,13 +301,16 @@ pub fn guarded_log_e(log_e: f64, eps: f64) -> Result<f64, Error> {
         return Err(Error::InvalidLogEValue(log_e));
     }
     let eps = check_guard_eps(eps)?;
-    let a = (1.0 - eps).ln() + log_e; // -inf iff log_e = -inf; +inf iff +inf
+    // ln(a + b) with a = (1 - eps) e, b = eps, as log-sum-exp. Both
+    // `ln_1p` calls keep full precision when eps is tiny; the Python and
+    // TypeScript ports use the same expression, so all three agree.
+    let a = (-eps).ln_1p() + log_e; // -inf iff log_e = -inf; +inf iff +inf
     let b = eps.ln();
     if a == f64::INFINITY {
         return Ok(f64::INFINITY);
     }
-    let m = a.max(b);
-    Ok(m + ((a - m).exp() + (b - m).exp()).ln())
+    let (hi, lo) = if a > b { (a, b) } else { (b, a) };
+    Ok(hi + (lo - hi).exp().ln_1p())
 }
 
 /// Wrapper giving `f64` a total order for use in a max-heap.
@@ -464,12 +472,7 @@ impl SeqEGuard {
     /// `eps` must be fixed before the stream is seen; see
     /// [`DEFAULT_GUARD_EPS`] for a suggested value and the `e-process`
     /// crate for the guard's pre-registered verdict rule.
-    pub fn observe_e_guarded(
-        &mut self,
-        e: f64,
-        eps: f64,
-        include: bool,
-    ) -> Result<usize, Error> {
+    pub fn observe_e_guarded(&mut self, e: f64, eps: f64, include: bool) -> Result<usize, Error> {
         self.observe_log_e_guarded(guarded_e(e, eps)?.ln(), eps, include)
     }
 
@@ -653,6 +656,50 @@ mod tests {
         // Product now 0 forever: no further increments.
         assert_eq!(g.observe_log_e(1000.0, true).unwrap(), 1);
         assert_eq!(g.active_log_product(), f64::NEG_INFINITY);
+    }
+
+    #[test]
+    fn guard_matches_closed_form_across_magnitudes() {
+        let eps = 0.01;
+        for e in [0.0_f64, 1e-300, 0.5, 1.0, 3.0, 1e12] {
+            let g = guarded_log_e(e.ln(), eps).unwrap();
+            let want = ((1.0 - eps) * e + eps).ln();
+            assert!((g - want).abs() <= 1e-12 * want.abs().max(1.0), "e={e}");
+            assert!(g >= eps.ln() - 1e-15);
+            let n = guarded_e(e, eps).unwrap().ln();
+            assert!((g - n).abs() <= 1e-12 * n.abs().max(1.0), "e={e}");
+        }
+        // Far above eps the guard only charges the stake tax ln(1 - eps).
+        let big = guarded_log_e(1e6, eps).unwrap();
+        assert!((big - (1e6 + (-eps).ln_1p())).abs() < 1e-9);
+        // NaN eps is refused with the eps error, not the e-value error.
+        assert!(matches!(
+            guarded_log_e(0.0, f64::NAN),
+            Err(Error::InvalidGuardEps(x)) if x.is_nan()
+        ));
+        assert!(matches!(
+            guarded_log_e(f64::NAN, eps),
+            Err(Error::InvalidLogEValue(x)) if x.is_nan()
+        ));
+    }
+
+    #[test]
+    fn guard_keeps_full_precision_for_tiny_eps() {
+        // 0.1.2 computed ln(1 - eps) and the final ln(1 + x) without
+        // ln_1p, which loses most digits of eps when eps is tiny
+        // (relative error ~1e-13 at eps = 1e-15, log_e = -0.001). Reference values from 60-digit
+        // decimal arithmetic.
+        let cases = [
+            (1e-15, -1e-3, -0.000_999_999_999_999_999_f64),
+            (1e-12, 5.0, 4.999_999_999_999_007_f64),
+        ];
+        for (eps, log_e, want) in cases {
+            let g = guarded_log_e(log_e, eps).unwrap();
+            assert!(
+                (g - want).abs() <= 1e-15 * want.abs(),
+                "eps={eps}: {g} vs {want}"
+            );
+        }
     }
 
     #[test]

@@ -98,6 +98,15 @@ class TestGuard(unittest.TestCase):
             with self.assertRaises(ValueError):
                 guarded_e(1.0, bad)
 
+    def test_guard_precision_matches_rust(self):
+        # Same cases as the Rust crate's guard_keeps_full_precision_for_tiny_eps
+        # (references from 60-digit decimal arithmetic).
+        from seqe_guard import guarded_log_e
+        for eps, log_e, want in ((1e-15, -1e-3, -0.000999999999999999),
+                                 (1e-12, 5.0, 4.999999999999007)):
+            got = guarded_log_e(log_e, eps)
+            self.assertLessEqual(abs(got - want), 1e-15 * abs(want))
+
     def test_zero_freezes_unguarded_and_guarded_survives(self):
         g = SeqEGuard(0.05)
         self.assertEqual(g.observe_e(100.0, True), 1)
